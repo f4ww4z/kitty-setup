@@ -13,6 +13,7 @@ jobs:
       - name: Install twice, then uninstall
         run: |
           export HOME="$(mktemp -d)"
+          unset XDG_CONFIG_HOME KITTY_CONFIG_DIRECTORY
           ./install.sh --no-font
           ./install.sh --no-font --theme tokyo-night
           test "$(grep -c 'kitty-setup.conf' "$HOME/.config/kitty/kitty.conf")" = 1
