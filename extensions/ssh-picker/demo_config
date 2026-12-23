@@ -1,0 +1,69 @@
+# Invented hosts for trying the picker: ssh_picker.py -F demo_config
+# Addresses are reserved for documentation; none of them can be reached.
+
+Host web-prod
+    HostName 192.0.2.10
+    User deploy
+
+Host web-staging
+    HostName 192.0.2.11
+    User deploy
+    Port 2222
+
+Host api-gateway
+    HostName api.example.com
+    User deploy
+    IdentityFile ~/.ssh/demo_ed25519
+
+Host db-primary
+    HostName 198.51.100.20
+    User postgres
+    ProxyJump bastion
+
+Host db-replica
+    HostName 198.51.100.21
+    User postgres
+    ProxyJump bastion
+
+Host bastion
+    HostName bastion.example.com
+    User ops
+    Port 2200
+    IdentityFile ~/.ssh/demo_bastion
+
+Host cache-01
+    HostName 198.51.100.30
+    ProxyJump bastion
+
+Host build-runner
+    HostName 203.0.113.40
+    User ci
+
+Host monitoring
+    HostName monitor.example.com
+    Port 2022
+
+Host backup-vault
+    HostName 203.0.113.55
+    User backup
+    IdentityFile ~/.ssh/demo_backup
+
+Host edge-tokyo
+    HostName 203.0.113.70
+    ProxyCommand nc -X connect -x proxy.example.com:3128 %h %p
+
+Host edge-berlin
+    HostName 203.0.113.71
+    ProxyCommand ssh -W %h:%p bastion
+
+Host media-nas
+    HostName 192.0.2.80
+    User media
+
+Host pi-lab
+    HostName 192.0.2.90
+    User pi
+
+Host *
+    User admin
+    ServerAliveInterval 60
