@@ -20,6 +20,7 @@ usage() {
 Usage: install.sh [options]
   --theme NAME   ayu (default), tokyo-night, dank-green, or none to keep your colours
   --no-font      do not download the CaskaydiaCove Nerd Font
+  --keep-shell   set up zsh but do not make it the default shell
   --kitty-only   only set up kitty; skip zsh and the command-line tools
   --uninstall    remove everything this installer added (fonts and packages stay)
   -h, --help     show this help
@@ -166,19 +167,88 @@ install_shell() {
     fi
     add_git_settings
     add_line "$HOME/.zshrc" "$ZSH_LINE"
-    case "${SHELL:-}" in
-        */zsh) ;;
-        *) say "To make zsh your default shell: chsh -s \"\$(command -v zsh)\"" ;;
+    save_path
+}
+
+save_path() {  # zsh does not read .bashrc, so remember the PATH folders it added
+    local dir
+    touch "$SHELL_DIR/path-dirs"
+    while IFS= read -r dir; do
+        case "$dir" in
+            "${VIRTUAL_ENV:-/none}"/*) continue ;;
+            "$HOME"/*) ;;
+            *) continue ;;
+        esac
+        if [ -d "$dir" ] && ! grep -qxF -- "$dir" "$SHELL_DIR/path-dirs"; then
+            printf '%s\n' "$dir" >> "$SHELL_DIR/path-dirs"
+        fi
+    done <<< "${PATH//:/$'\n'}"
+}
+
+login_shell() {
+    if [ "$(uname -s)" = Darwin ]; then
+        dscl . -read "/Users/$(id -un)" UserShell | awk '{print $2}'
+    else
+        getent passwd "$(id -un)" | cut -d: -f7
+    fi
+}
+
+set_login_shell() {  # set_login_shell PATH; also updates a running tmux
+    local user
+    user="$(id -un)"
+    if ! grep -qxF -- "$1" /etc/shells 2>/dev/null; then
+        printf '%s\n' "$1" | as_root tee -a /etc/shells >/dev/null || return 1
+    fi
+    as_root chsh -s "$1" "$user" >/dev/null || as_root usermod -s "$1" "$user" || return 1
+    [ "$(login_shell)" = "$1" ] || return 1
+    if command -v tmux >/dev/null; then tmux set-option -g default-shell "$1" 2>/dev/null || true; fi
+}
+
+make_zsh_default() {
+    local zsh="" old p
+    for p in /usr/bin/zsh /bin/zsh "$(command -v zsh || true)"; do
+        if [ -n "$p" ] && [ -x "$p" ]; then zsh="$p"; break; fi
+    done
+    if [ -z "$zsh" ] || ! "$zsh" -c true; then
+        warn "zsh is not working here, so your default shell was not changed"
+        return 0
+    fi
+    old="$(login_shell || true)"
+    case "$old" in
+        */zsh) say "zsh is already your default shell"; return 0 ;;
     esac
+    say "Making zsh your default shell (may ask for your password)"
+    if set_login_shell "$zsh"; then
+        printf '%s\n' "$old" > "$SHELL_DIR/previous-shell"
+        say "Log out and back in so every app uses zsh"
+    else
+        warn "could not change your default shell. Try: chsh -s $zsh"
+    fi
+}
+
+restore_shell() {
+    [ -f "$SHELL_DIR/previous-shell" ] || return 0
+    local old
+    old="$(cat "$SHELL_DIR/previous-shell")"
+    case "$(login_shell || true)" in
+        */zsh) ;;
+        *) return 0 ;;
+    esac
+    if [ -x "$old" ] && set_login_shell "$old"; then
+        say "Default shell is $old again"
+    else
+        warn "could not restore your old shell. Try: chsh -s $old"
+    fi
 }
 
 main() {
-    local theme=ayu font=1 shell=1 uninstall=0
+    local theme=ayu font=1 shell=1 default_shell=1 uninstall=0
     while [ $# -gt 0 ]; do
         case "$1" in
             --theme) [ $# -ge 2 ] || die "--theme needs a name"; theme="$2"; shift ;;
             --theme=*) theme="${1#*=}" ;;
             --no-font) font=0 ;;
+            --keep-shell) default_shell=0 ;;
             --kitty-only) shell=0 ;;
             --shell) shell=1 ;;  # the default; kept for older commands
             --uninstall) uninstall=1 ;;
@@ -201,6 +271,7 @@ main() {
         drop_config "$SHELL_DIR/lazygit.yml" "$HOME/.config/lazygit/config.yml"
         drop_config "$SHELL_DIR/lazygit.yml" "$HOME/Library/Application Support/lazygit/config.yml"
         drop_git_settings
+        restore_shell
         rm -rf "$dest" "$SHELL_DIR"
         say "Removed. Press Ctrl+Shift+F5 in kitty to reload."
         exit 0
@@ -241,7 +312,10 @@ main() {
         warn "the *-theme.auto.conf files in $kitty_dir override this theme"
     fi
     if [ "$font" = 1 ]; then install_font; fi
-    if [ "$shell" = 1 ]; then install_shell; fi
+    if [ "$shell" = 1 ]; then
+        install_shell
+        if [ "$default_shell" = 1 ]; then make_zsh_default; fi
+    fi
     if ! command -v kitty >/dev/null; then
         warn "kitty is not installed yet: https://sw.kovidgoyal.net/kitty/binary/"
     fi

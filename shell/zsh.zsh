@@ -1,6 +1,14 @@
 # Loaded from the end of ~/.zshrc. Every tool is optional.
 [[ -o interactive ]] || return 0
 
+# --- PATH folders your previous shell had, saved by the installer --------------
+if [[ -r ~/.config/kitty-setup/path-dirs ]]; then
+    for _ks in ${(Oaf)"$(<~/.config/kitty-setup/path-dirs)"}; do
+        [[ -d $_ks ]] && (( ! ${path[(Ie)$_ks]} )) && path=($_ks $path)
+    done
+    unset _ks
+fi
+
 # --- history and behaviour ----------------------------------------------------
 HISTFILE=${HISTFILE:-~/.zsh_history}
 HISTSIZE=50000

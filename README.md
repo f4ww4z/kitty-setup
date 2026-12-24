@@ -6,7 +6,7 @@ My terminal in one command: [kitty](https://sw.kovidgoyal.net/kitty/) with an an
 curl -fsSL https://raw.githubusercontent.com/f4ww4z/kitty-setup/main/install.sh | bash
 ```
 
-Then open kitty, or press `Ctrl+Shift+F5` in it to reload. Run `zsh` to try the new shell, and `chsh -s "$(command -v zsh)"` to make it your default. You can [read the script](install.sh) first.
+Then open kitty, or press `Ctrl+Shift+F5` in it to reload. Log out and back in so every app uses zsh, your new default shell. You can [read the script](install.sh) first.
 
 ## Kitty
 
@@ -50,6 +50,7 @@ curl -fsSL https://raw.githubusercontent.com/f4ww4z/kitty-setup/main/install.sh 
 |---|---|
 | `--theme NAME` | `ayu` (default), `tokyo-night`, `dank-green` (with a slanted tab bar), or `none` to keep your colours |
 | `--no-font` | Skip the font download |
+| `--keep-shell` | Set up zsh, but leave your default shell alone |
 | `--kitty-only` | Set up kitty only: no zsh, tools or sudo |
 | `--uninstall` | Undo the settings above. Fonts, packages and files you changed stay. |
 
@@ -60,7 +61,8 @@ Run it again at any time to update or change theme.
 - Adds one `include` line to the end of `kitty.conf`. Its settings live in `~/.config/kitty/kitty-setup/`.
 - Adds one line to the end of `~/.zshrc`. Its settings live in `~/.config/kitty-setup/`.
 - Adds starship and lazygit settings if you have none, and sets delta as your git pager unless you already chose another.
-- Does not change your default shell.
+- Makes zsh the default shell for your user, including in a running tmux. `--uninstall` switches back.
+- Saves the folders in your home that are on your `PATH`, so programs you installed there still work in zsh. Other settings and aliases in `~/.bashrc` are not copied; move the ones you need to `~/.zshrc`.
 - Copies `kitty.conf` or `.zshrc` to a `.bak-<date>` file before editing it.
 
 Updates replace the files in `kitty-setup/`, so put your own settings in `kitty.conf`, below the `include` line.
