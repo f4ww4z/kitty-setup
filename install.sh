@@ -9,6 +9,7 @@ FONT_SHA256="ae598e9401e2846aa3ee364513715de0490b844a4b54f0768991f45f23aa8369"
 KITTY_LINE="include kitty-setup/kitty-setup.conf"
 ZSH_LINE='[ -f ~/.config/kitty-setup/zsh.zsh ] && . ~/.config/kitty-setup/zsh.zsh'
 SHELL_PACKAGES="zsh zsh-autosuggestions zsh-syntax-highlighting starship fzf zoxide atuin eza bat git-delta lazygit btop fastfetch"
+SHELL_DIR="$HOME/.config/kitty-setup"
 
 say()  { printf '\033[1;32m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33mnote:\033[0m %s\n' "$*" >&2; }
@@ -19,7 +20,7 @@ usage() {
 Usage: install.sh [options]
   --theme NAME   ayu (default), tokyo-night, dank-green, or none to keep your colours
   --no-font      do not download the CaskaydiaCove Nerd Font
-  --shell        also set up zsh, its completion and command-line tools
+  --kitty-only   only set up kitty; skip zsh and the command-line tools
   --uninstall    remove everything this installer added (fonts and packages stay)
   -h, --help     show this help
 USAGE
@@ -50,6 +51,10 @@ sha256() {
     if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1
 }
 
+same_file() {
+    [ "$(sha256 "$1")" = "$(sha256 "$2")" ]
+}
+
 install_font() {
     local dir="${XDG_DATA_HOME:-$HOME/.local/share}/fonts/CaskaydiaCove"
     if [ "$(uname -s)" = Darwin ]; then dir="$HOME/Library/Fonts"; fi
@@ -73,38 +78,109 @@ install_font() {
     if command -v fc-cache >/dev/null; then fc-cache -f "$dir" || true; fi
 }
 
+as_root() {
+    if [ "$(id -u)" = 0 ]; then "$@"; else sudo "$@"; fi
+}
+
+install_packages() {
+    local manager="" p
+    local -a cmd
+    for p in apt-get pacman brew; do
+        if command -v "$p" >/dev/null; then manager="$p"; break; fi
+    done
+    case "$manager" in
+        apt-get)
+            as_root apt-get update -qq || warn "apt-get update reported a problem"
+            cmd=(as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-remove) ;;
+        pacman) cmd=(as_root pacman -S --needed --noconfirm) ;;
+        brew) cmd=(brew install) ;;
+        *)
+            warn "no apt, pacman or Homebrew here. Install these yourself: $SHELL_PACKAGES"
+            return 0 ;;
+    esac
+    say "Installing zsh and tools with $manager (may ask for your password)"
+    # shellcheck disable=SC2086  # the list is meant to be split
+    if "${cmd[@]}" $SHELL_PACKAGES >"$TMP/packages.log" 2>&1 </dev/null; then return 0; fi
+    warn "installing everything at once failed; trying one by one"
+    for p in $SHELL_PACKAGES; do
+        "${cmd[@]}" "$p" >>"$TMP/packages.log" 2>&1 </dev/null || warn "could not install $p; skipping it"
+    done
+}
+
+add_config() {  # add_config SOURCE TARGET; keeps a file you already have
+    cp "$1" "$SHELL_DIR/$(basename "$1")"
+    if [ ! -e "$2" ]; then
+        mkdir -p "$(dirname "$2")"
+        cp "$1" "$2"
+    elif ! same_file "$1" "$2"; then
+        warn "kept your existing $2"
+    fi
+}
+
+drop_config() {  # drop_config COPY TARGET; removes it only if you never changed it
+    if [ -f "$1" ] && [ -f "$2" ] && same_file "$1" "$2"; then rm "$2"; fi
+}
+
+GIT_SETTINGS="core.pager=delta
+interactive.diffFilter=delta --color-only
+delta.navigate=true
+delta.line-numbers=true
+merge.conflictStyle=zdiff3"
+
+add_git_settings() {
+    if ! command -v git >/dev/null || ! command -v delta >/dev/null; then return 0; fi
+    local pair current
+    current="$(git config --global core.pager || true)"
+    if [ -n "$current" ] && [ "$current" != delta ]; then
+        warn "kept your git pager ($current); delta is installed but not used by git"
+        return 0
+    fi
+    touch "$SHELL_DIR/git-settings"
+    while IFS= read -r pair; do
+        if ! git config --global "${pair%%=*}" >/dev/null; then
+            git config --global "${pair%%=*}" "${pair#*=}"
+            printf '%s\n' "$pair" >> "$SHELL_DIR/git-settings"
+        fi
+    done <<< "$GIT_SETTINGS"
+}
+
+drop_git_settings() {  # undo only what add_git_settings wrote
+    [ -f "$SHELL_DIR/git-settings" ] || return 0
+    local pair
+    while IFS= read -r pair; do
+        if [ "$(git config --global "${pair%%=*}" || true)" = "${pair#*=}" ]; then
+            git config --global --unset "${pair%%=*}"
+        fi
+    done < "$SHELL_DIR/git-settings"
+}
+
 install_shell() {
-    local sudo="" dest="$HOME/.config/kitty-setup"
-    if command -v apt-get >/dev/null; then
-        if [ "$(id -u)" != 0 ]; then sudo=sudo; fi
-        say "Installing packages with apt (may ask for your password)"
-        $sudo apt-get update -qq || warn "apt-get update reported a problem"
-        for p in $SHELL_PACKAGES; do
-            $sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-remove "$p" >/dev/null 2>&1 </dev/null ||
-                warn "could not install $p; skipping it"
-        done
+    install_packages
+    mkdir -p "$SHELL_DIR"
+    cp "$SRC/shell/zsh.zsh" "$SHELL_DIR/zsh.zsh"
+    add_config "$SRC/shell/starship.toml" "$HOME/.config/starship.toml"
+    if [ "$(uname -s)" = Darwin ]; then
+        add_config "$SRC/shell/lazygit.yml" "$HOME/Library/Application Support/lazygit/config.yml"
     else
-        warn "no apt here. Install these with your package manager: $SHELL_PACKAGES"
+        add_config "$SRC/shell/lazygit.yml" "$HOME/.config/lazygit/config.yml"
     fi
-    mkdir -p "$dest"
-    cp "$SRC/shell/zsh.zsh" "$dest/zsh.zsh"
-    if [ -e "$HOME/.config/starship.toml" ]; then
-        warn "kept your existing ~/.config/starship.toml"
-    else
-        cp "$SRC/shell/starship.toml" "$HOME/.config/starship.toml"
-    fi
+    add_git_settings
     add_line "$HOME/.zshrc" "$ZSH_LINE"
-    say "To make zsh your default shell: chsh -s \"\$(command -v zsh)\""
+    case "${SHELL:-}" in
+        */zsh) ;;
+        *) say "To make zsh your default shell: chsh -s \"\$(command -v zsh)\"" ;;
+    esac
 }
 
 main() {
-    local theme=ayu font=1 shell=0 uninstall=0
+    local theme=ayu font=1 shell=1 uninstall=0
     while [ $# -gt 0 ]; do
         case "$1" in
             --theme) [ $# -ge 2 ] || die "--theme needs a name"; theme="$2"; shift ;;
             --theme=*) theme="${1#*=}" ;;
             --no-font) font=0 ;;
-            --shell) shell=1 ;;
+            --kitty-only) shell=0 ;;
+            --shell) shell=1 ;;  # the default; kept for older commands
             --uninstall) uninstall=1 ;;
             -h|--help) usage; exit 0 ;;
             *) usage >&2; die "unknown option: $1" ;;
@@ -121,7 +197,11 @@ main() {
     if [ "$uninstall" = 1 ]; then
         drop_line "$kitty_dir/kitty.conf" "$KITTY_LINE"
         drop_line "$HOME/.zshrc" "$ZSH_LINE"
-        rm -rf "$dest" "$HOME/.config/kitty-setup"
+        drop_config "$SHELL_DIR/starship.toml" "$HOME/.config/starship.toml"
+        drop_config "$SHELL_DIR/lazygit.yml" "$HOME/.config/lazygit/config.yml"
+        drop_config "$SHELL_DIR/lazygit.yml" "$HOME/Library/Application Support/lazygit/config.yml"
+        drop_git_settings
+        rm -rf "$dest" "$SHELL_DIR"
         say "Removed. Press Ctrl+Shift+F5 in kitty to reload."
         exit 0
     fi

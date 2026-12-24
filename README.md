@@ -1,14 +1,14 @@
 # kitty-setup
 
-My [kitty](https://sw.kovidgoyal.net/kitty/) terminal in one command: animated cursor, see-through background, three themes and a clickable SSH host list.
+My terminal in one command: [kitty](https://sw.kovidgoyal.net/kitty/) with an animated cursor, three themes and a clickable SSH host list, plus zsh and ten productivity tools, set up to work together.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/f4ww4z/kitty-setup/main/install.sh | bash
 ```
 
-Then open kitty, or press `Ctrl+Shift+F5` in it to reload. You can [read the script](install.sh) first.
+Then open kitty, or press `Ctrl+Shift+F5` in it to reload. Run `zsh` to try the new shell, and `chsh -s "$(command -v zsh)"` to make it your default. You can [read the script](install.sh) first.
 
-## What you get
+## Kitty
 
 - **Cursor trail:** the cursor smears as you type and glides when it jumps. Needs a recent kitty; tested on 0.45.
 - **Soft blink:** the cursor fades out and in, and stops after 15 seconds idle.
@@ -17,27 +17,50 @@ Then open kitty, or press `Ctrl+Shift+F5` in it to reload. You can [read the scr
 
 ![SSH picker with invented example hosts](extensions/ssh-picker/screenshot.png)
 
+## Zsh and tools
+
+**Zsh** comes with a `Tab` completion menu that ignores capitals, grey suggestions from your history (press `→` to accept) and commands that turn red when mistyped. Start a command with a space to keep it out of your history.
+
+| Tool | What it does | Try |
+|---|---|---|
+| [starship](https://starship.rs) | Prompt showing folder, git state and language versions | `starship explain` |
+| [fzf](https://github.com/junegunn/fzf) | Fuzzy picker | `Ctrl+T` for files, `Alt+C` for folders |
+| [zoxide](https://github.com/ajeetdsouza/zoxide) | Jump to folders you have visited | `z proj`, `zi` |
+| [atuin](https://github.com/atuinsh/atuin) | Searchable command history | `Ctrl+R` |
+| [eza](https://github.com/eza-community/eza) | Clearer file listings | `l`, `ll`, `la`, `lt`, `lm` |
+| [bat](https://github.com/sharkdp/bat) | Read files with syntax colours | `bat file` |
+| [delta](https://github.com/dandavison/delta) | Readable git diffs | `git diff` |
+| [lazygit](https://github.com/jesseduffield/lazygit) | Git on one screen | `lg` |
+| [btop](https://github.com/aristocratos/btop) | System monitor | `btop` |
+| [fastfetch](https://github.com/fastfetch-cli/fastfetch) | System summary | `fastfetch` |
+
+Atuin keeps history on your computer unless you create an account. To bring in what you already have, run `atuin import auto`.
+
+Packages come from `apt`, `pacman` or Homebrew. Any that your system does not offer are skipped, and older Ubuntu and Debian releases lack some. Tested on Ubuntu 26.04 and Arch Linux; Homebrew is untested.
+
 ## Options
 
 Add options after `bash -s --`:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/f4ww4z/kitty-setup/main/install.sh | bash -s -- --theme tokyo-night --shell
+curl -fsSL https://raw.githubusercontent.com/f4ww4z/kitty-setup/main/install.sh | bash -s -- --theme tokyo-night
 ```
 
 | Option | What it does |
 |---|---|
 | `--theme NAME` | `ayu` (default), `tokyo-night`, `dank-green` (with a slanted tab bar), or `none` to keep your colours |
 | `--no-font` | Skip the font download |
-| `--shell` | Also set up zsh: completion, history suggestions, starship, fzf, zoxide, atuin, eza, bat, delta, lazygit, btop and fastfetch. Installs packages with `apt`, using sudo; elsewhere it lists what to install. |
-| `--uninstall` | Remove the settings. Fonts and packages stay. |
+| `--kitty-only` | Set up kitty only: no zsh, tools or sudo |
+| `--uninstall` | Undo the settings above. Fonts, packages and files you changed stay. |
 
 Run it again at any time to update or change theme.
 
 ## What it changes
 
 - Adds one `include` line to the end of `kitty.conf`. Its settings live in `~/.config/kitty/kitty-setup/`.
-- With `--shell`, adds one line to the end of `~/.zshrc`, and a starship config if you have none. It does not change your default shell.
+- Adds one line to the end of `~/.zshrc`. Its settings live in `~/.config/kitty-setup/`.
+- Adds starship and lazygit settings if you have none, and sets delta as your git pager unless you already chose another.
+- Does not change your default shell.
 - Copies `kitty.conf` or `.zshrc` to a `.bak-<date>` file before editing it.
 
 Updates replace the files in `kitty-setup/`, so put your own settings in `kitty.conf`, below the `include` line.

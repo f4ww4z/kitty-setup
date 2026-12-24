@@ -14,8 +14,19 @@ jobs:
         run: |
           export HOME="$(mktemp -d)"
           unset XDG_CONFIG_HOME KITTY_CONFIG_DIRECTORY
-          ./install.sh --no-font
-          ./install.sh --no-font --theme tokyo-night
+          ./install.sh --kitty-only --no-font
+          ./install.sh --kitty-only --no-font --theme tokyo-night
           test "$(grep -c 'kitty-setup.conf' "$HOME/.config/kitty/kitty.conf")" = 1
           ./install.sh --uninstall
           test ! -e "$HOME/.config/kitty/kitty-setup"
+  full:
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["ubuntu:26.04", "archlinux:latest"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install everything, check it, uninstall
+        run: bash shell/test.sh
